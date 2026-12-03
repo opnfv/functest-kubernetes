@@ -152,7 +152,7 @@ jobs:
               -t "${IMAGE_PREFIX}-${suite}:${TAG}" "docker/${suite}"
           done
           git checkout -- docker
-      - name: Deploy the 2-node kind cluster
+      - name: Deploy the 3-node kind cluster
         if: steps.target.outputs.enabled == 'true'
         env:
           TAG: ${{ steps.target.outputs.tag }}
@@ -171,6 +171,8 @@ jobs:
           apiVersion: kind.x-k8s.io/v1alpha4
           nodes:
             - role: control-plane
+              image: ${node_image}
+            - role: worker
               image: ${node_image}
             - role: worker
               image: ${node_image}
@@ -262,6 +264,8 @@ jobs:
                 ;;
             esac
             docker run --rm --network host \
+              --group-add "$(stat -c '%g' /var/run/docker.sock)" \
+              -v /var/run/docker.sock:/var/run/docker.sock \
               -e DEPLOY_SCENARIO="$DEPLOY_SCENARIO" \
               -e CNI_DAEMON_SETS="$CNI_DAEMON_SETS" \
               -e NON_BLOCKING_TAINTS="$NON_BLOCKING_TAINTS" \
