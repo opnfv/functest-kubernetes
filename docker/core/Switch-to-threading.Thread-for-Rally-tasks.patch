@@ -16,11 +16,11 @@ It looks similar to gsutil release notes [2].
 Change-Id: I582933832e23d188c7fa5999e713dd5d7e82d2da
 Signed-off-by: Cédric Ollivier <cedric.ollivier@orange.com>
 ---
- rally/task/runner.py | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
+ rally/task/runner.py | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
 
 diff --git a/rally/task/runner.py b/rally/task/runner.py
-index 61842f1..7d6e2bb 100644
+index 985c216..5af21d3 100644
 --- a/rally/task/runner.py
 +++ b/rally/task/runner.py
 @@ -19,6 +19,7 @@ import abc
@@ -31,11 +31,11 @@ index 61842f1..7d6e2bb 100644
  import time
  import typing as t
  
-@@ -264,7 +265,7 @@ class ScenarioRunner(
+@@ -270,7 +271,7 @@
                  "processes_to_start": processes_to_start,
                  "processes_counter": i,
              }
--            process = multiprocessing.Process(
+-            process = MP_CONTEXT.Process(
 +            process = threading.Thread(
                  target=worker_process,
                  args=next(worker_args_gen),
