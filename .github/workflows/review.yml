@@ -1,0 +1,297 @@
+name: Review
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [master, 'stable/**']
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE || 'opnfv' }}
+  IMAGE_PREFIX: ${{ vars.DOCKERHUB_NAMESPACE || 'opnfv' }}/functest-kubernetes
+  DEPLOY_SCENARIO: k8-nosdn-nofeature-noha
+  CNI_DAEMON_SETS: kindnet
+  NON_BLOCKING_TAINTS: node-role.kubernetes.io/control-plane
+  CASES: |
+    healthcheck:k8s_quick
+    healthcheck:k8s_smoke
+    healthcheck:cni_smoke
+    smoke:xrally_kubernetes
+    smoke:k8s_conformance
+    smoke:k8s_conformance_serial
+    smoke:sig_api_machinery
+    smoke:sig_api_machinery_serial
+    smoke:sig_apps
+    smoke:sig_apps_serial
+    smoke:sig_auth
+    smoke:sig_cluster_lifecycle
+    smoke:sig_instrumentation
+    smoke:sig_network
+    smoke:sig_node
+    smoke:sig_scheduling_serial
+    smoke:sig_storage
+    smoke:sig_storage_serial
+    security:kube_hunter
+    security:kube_bench_master
+    security:kube_bench_node
+    benchmarking:xrally_kubernetes_full
+    benchmarking:netperf
+    cnf:k8s_vims
+    cnf:helm_vims
+    cnf:cnf_testsuite
+    cnf:cnf_testsuite_workload
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve the reviewed branch
+        id: target
+        env:
+          event: ${{ github.event_name }}
+          head_sha: ${{ github.event.pull_request.head.sha }}
+          head_repo: ${{ github.event.pull_request.head.repo.full_name }}
+          base_ref: ${{ github.event.pull_request.base.ref }}
+          pull_number: ${{ github.event.pull_request.number }}
+          issue_number: ${{ github.event.issue.number }}
+          is_pr: ${{ github.event.issue.pull_request != null }}
+          comment: ${{ github.event.comment.body }}
+          association: ${{ github.event.comment.author_association }}
+          repo: ${{ github.repository }}
+          push_branch: ${{ github.ref_name }}
+          push_ref: ${{ github.ref }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          enabled=false
+          branch=''
+          source_repo=''
+          build_ref=''
+          pr_number=''
+          if [ "$event" = pull_request ]; then
+            enabled=true
+            branch="$base_ref"
+            source_repo="$head_repo"
+            build_ref="$head_sha"
+            pr_number="$pull_number"
+          elif [ "$event" = issue_comment ]; then
+            if [ "$is_pr" = true ]; then
+              comment_text=$(printf '%s' "$comment" | tr '[:upper:]' '[:lower:]')
+              case "$association" in
+                OWNER|MEMBER|COLLABORATOR)
+                  if [[ "$comment_text" == *recheck* || "$comment_text" == *reverify* ]]; then
+                    enabled=true
+                  fi
+                  ;;
+              esac
+            fi
+            if [ "$enabled" = true ]; then
+              pr=$(gh api "repos/$repo/pulls/$issue_number" \
+                --jq '{base: .base.ref, sha: .head.sha, repo: .head.repo.full_name}')
+              branch=$(printf '%s' "$pr" | jq -r .base)
+              source_repo=$(printf '%s' "$pr" | jq -r .repo)
+              build_ref=$(printf '%s' "$pr" | jq -r .sha)
+              pr_number="$issue_number"
+            fi
+          elif [ "$event" = push ]; then
+            enabled=true
+            branch="$push_branch"
+            source_repo="$repo"
+            build_ref="$push_ref"
+          fi
+          source_ref="$build_ref"
+          if [ -n "$pr_number" ]; then
+            source_ref="refs/pull/${pr_number}/head"
+          fi
+          tag="${branch#stable/}"
+          tag="${tag//\//-}"
+          if [ "$branch" = master ]; then
+            tag=latest
+          fi
+          {
+            echo "enabled=$enabled"
+            echo "branch=$branch"
+            echo "source_repo=$source_repo"
+            echo "build_ref=$build_ref"
+            echo "source_ref=$source_ref"
+            echo "pr_number=$pr_number"
+            echo "tag=$tag"
+          } >> "$GITHUB_OUTPUT"
+      - name: Checkout the reviewed source
+        if: steps.target.outputs.enabled == 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ steps.target.outputs.source_repo }}
+          ref: ${{ steps.target.outputs.build_ref }}
+          persist-credentials: false
+      - name: Build the gate images
+        if: steps.target.outputs.enabled == 'true'
+        env:
+          TAG: ${{ steps.target.outputs.tag }}
+          BRANCH: ${{ steps.target.outputs.source_ref }}
+          REPO_URL: https://github.com/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          find docker -name Dockerfile -exec sed -i -E \
+            "s#opnfv/functest-kubernetes-(core|healthcheck|smoke)(:[^[:space:]]*)?#${IMAGE_PREFIX}-\1:${TAG}#g" {} +
+          for suite in core healthcheck smoke benchmarking cnf security; do
+            build_args=()
+            if [ "$suite" = core ]; then
+              build_args=(
+                --build-arg "BRANCH=${BRANCH}"
+                --build-arg "REPO_URL=${REPO_URL}"
+              )
+            fi
+            docker build "${build_args[@]}" \
+              -t "${IMAGE_PREFIX}-${suite}:${TAG}" "docker/${suite}"
+          done
+          git checkout -- docker
+      - name: Deploy the 2-node kind cluster
+        if: steps.target.outputs.enabled == 'true'
+        env:
+          TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          set -euo pipefail
+          curl -sSfL -o kind https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64
+          chmod +x kind
+          sudo mv kind /usr/local/bin/kind
+          case "$TAG" in
+            v1.35) node_image=kindest/node:v1.35.8 ;;
+            v1.36) node_image=kindest/node:v1.36.4 ;;
+            *) node_image=kindest/node:v1.37.0 ;;
+          esac
+          cat > kind-config.yaml <<EOF
+          kind: Cluster
+          apiVersion: kind.x-k8s.io/v1alpha4
+          nodes:
+            - role: control-plane
+              image: ${node_image}
+            - role: worker
+              image: ${node_image}
+          EOF
+          kind create cluster --name functest \
+            --config kind-config.yaml --wait 5m
+          mkdir -p "${RUNNER_TEMP}/kube"
+          cp "${HOME}/.kube/config" "${RUNNER_TEMP}/kube/config"
+          chmod 644 "${RUNNER_TEMP}/kube/config"
+      - name: Start local MinIO and TestDB
+        if: steps.target.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          docker network inspect xtesting >/dev/null 2>&1 || docker network create xtesting
+          sudo rm -rf /tmp/xtesting-mongo /tmp/xtesting-minio
+          mkdir -p /tmp/xtesting-mongo /tmp/xtesting-minio
+          chmod 777 /tmp/xtesting-mongo /tmp/xtesting-minio
+          docker run -d --name mongo --network xtesting \
+            -e MONGO_INITDB_ROOT_USERNAME=xtesting \
+            -e MONGO_INITDB_ROOT_PASSWORD=xtesting \
+            -v /tmp/xtesting-mongo:/data/db \
+            mongo:8.0.6
+          for i in $(seq 1 30); do
+            docker exec mongo mongosh --quiet --eval 'db.adminCommand("ping").ok' >/dev/null 2>&1 && break
+            if [ "$i" -eq 30 ]; then docker logs mongo; exit 1; fi
+            sleep 2
+          done
+          docker run -d --name minio --network xtesting --user 0 \
+            -p 9000:9000 -p 9001:9001 \
+            -e MINIO_ACCESS_KEY=xtesting \
+            -e MINIO_SECRET_KEY=xtesting \
+            -e MINIO_ROOT_USER=xtesting \
+            -e MINIO_ROOT_PASSWORD=xtesting \
+            -v /tmp/xtesting-minio:/data \
+            cgr.dev/chainguard/minio:latest server /data --console-address :9001
+          for i in $(seq 1 30); do
+            [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:9000/minio/health/live || true)" = 200 ] && break
+            if [ "$i" -eq 30 ]; then docker logs minio; exit 1; fi
+            sleep 2
+          done
+          docker run -d --name testapi --network xtesting \
+            -p 8000:8000 \
+            -e base_url=http://testapi:8000 \
+            -e mongodb_url=mongodb://xtesting:xtesting@mongo:27017 \
+            -e auth=false \
+            opnfv/testapi:kali
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8000/api/v1/results >/dev/null && break
+            if [ "$i" -eq 30 ]; then docker logs testapi; exit 1; fi
+            sleep 2
+          done
+          api=http://127.0.0.1:8000/api/v1
+          curl -fsS -X POST "$api/pods" -H 'Content-Type: application/json' -d '{"name":"xtesting"}' >/dev/null
+          curl -fsS -X POST "$api/projects" -H 'Content-Type: application/json' -d '{"name":"functest"}' >/dev/null
+          for entry in $CASES; do
+            test="${entry#*:}"
+            curl -fsS -X POST "$api/projects/functest/cases" -H 'Content-Type: application/json' \
+              -d "{\"name\":\"$test\"}" >/dev/null
+          done
+          docker run -d --name s3www --network xtesting \
+            -p 8181:8080 \
+            -e ENDPOINT=http://minio:9000 \
+            -e ACCESSKEY=xtesting \
+            -e SECRETKEY=xtesting \
+            -e BUCKET=xtesting \
+            opnfv/xtesting-s3www:v0.5.3
+      - name: Run the campaign
+        if: steps.target.outputs.enabled == 'true'
+        env:
+          TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          set -euo pipefail
+          results="${RUNNER_TEMP}/results/${TAG}"
+          sudo rm -rf "$results"
+          sudo mkdir -p "$results"
+          sudo chown 1000:1000 "$results"
+          build_tag="gh-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          job_name="functest-kubernetes-${TAG}-review"
+          status=0
+          for entry in $CASES; do
+            suite=${entry%%:*}
+            test=${entry#*:}
+            case "$TAG" in
+              latest|v1.37)
+                if [ "$test" = k8s_conformance_serial ] || [ "$test" = sig_cluster_lifecycle ]; then
+                  echo "Skipping $test for $TAG"
+                  continue
+                fi
+                ;;
+            esac
+            docker run --rm --network host \
+              -e DEPLOY_SCENARIO="$DEPLOY_SCENARIO" \
+              -e CNI_DAEMON_SETS="$CNI_DAEMON_SETS" \
+              -e NON_BLOCKING_TAINTS="$NON_BLOCKING_TAINTS" \
+              -e S3_ENDPOINT_URL=http://127.0.0.1:9000 \
+              -e S3_DST_URL="s3://xtesting/${build_tag}/${job_name}-${GITHUB_RUN_NUMBER}" \
+              -e HTTP_DST_URL="http://127.0.0.1:8181/${build_tag}/${job_name}-${GITHUB_RUN_NUMBER}" \
+              -e TEST_DB_URL=http://127.0.0.1:8000/api/v1/results \
+              -e TEST_DB_EXT_URL=http://127.0.0.1:8000/api/v1/results \
+              -e NODE_NAME=xtesting \
+              -e BUILD_TAG="$build_tag" \
+              -e AWS_ACCESS_KEY_ID=xtesting \
+              -e AWS_SECRET_ACCESS_KEY=xtesting \
+              -v "${RUNNER_TEMP}/kube/config:/home/xtesting/.kube/config:ro" \
+              -v "${results}:/var/lib/xtesting/results" \
+              "${IMAGE_PREFIX}-${suite}:${TAG}" run_tests -t "$test" -p -r || status=1
+          done
+          exit $status
+      - name: Make results readable for the artifact upload
+        if: always() && steps.target.outputs.enabled == 'true'
+        env:
+          TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          results="${RUNNER_TEMP}/results/${TAG}"
+          if [ -d "$results" ]; then
+            sudo chown -R "$(id -u):$(id -g)" "$results"
+            chmod -R u+rwX "$results"
+          fi
+      - name: Upload results
+        if: always() && steps.target.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: functest-kubernetes-${{ steps.target.outputs.tag }}-review-results
+          path: ${{ runner.temp }}/results/${{ steps.target.outputs.tag }}
