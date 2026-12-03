@@ -1,0 +1,102 @@
+name: Security
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Image tag to scan
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - latest
+          - v1.37
+          - v1.36
+          - v1.35
+
+permissions:
+  contents: read
+
+env:
+  DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE || 'opnfv' }}
+  IMAGE_PREFIX: ${{ vars.DOCKERHUB_NAMESPACE || 'opnfv' }}/functest-kubernetes
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      run: ${{ steps.select.outputs.run }}
+    steps:
+      - name: Select the images to scan
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tags='["latest","v1.37","v1.36","v1.35"]'
+          suites='["core","healthcheck","smoke","security","benchmarking","cnf"]'
+          matrix=$(jq -c -n --argjson tags "$tags" --argjson suites "$suites" \
+            '{include: [$tags[] as $tag | $suites[] as $suite | {tag:$tag, suite:$suite}]}')
+          if [ "$EVENT" = workflow_dispatch ] && [ "$TAG" != all ]; then
+            selected=$(printf '%s' "$matrix" | jq -c --arg tag "$TAG" \
+              '{include: [.include[] | select(.tag == $tag)]}')
+          else
+            selected=$(printf '%s' "$matrix" | jq -c .)
+          fi
+          run=false
+          [ "$(printf '%s' "$selected" | jq '.include | length')" -gt 0 ] && run=true
+          echo "matrix=$selected" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  trivy:
+    needs: prepare
+    if: needs.prepare.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ env.IMAGE_PREFIX }}-${{ matrix.suite }}:${{ matrix.tag }}
+          format: table
+          exit-code: '0'
+
+  grype:
+    needs: prepare
+    if: needs.prepare.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Pull the image
+        run: docker pull "${IMAGE_PREFIX}-${{ matrix.suite }}:${{ matrix.tag }}"
+      - name: Install grype
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh \
+            | sh -s -- -b "${RUNNER_TEMP}/bin"
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+      - name: Scan the image
+        run: grype -q "${IMAGE_PREFIX}-${{ matrix.suite }}:${{ matrix.tag }}"
+
+  sbom:
+    needs: prepare
+    if: needs.prepare.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - name: Pull the image
+        run: docker pull "${IMAGE_PREFIX}-${{ matrix.suite }}:${{ matrix.tag }}"
+      - name: Install Docker Scout
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/docker/scout-cli/main/install.sh | sh -s --
+      - name: Generate the SBOM
+        run: docker scout sbom "${IMAGE_PREFIX}-${{ matrix.suite }}:${{ matrix.tag }}"
