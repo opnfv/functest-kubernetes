@@ -2,6 +2,7 @@ FROM alpine:3.24
 
 ARG BRANCH=stable/v1.36
 ARG OPENSTACK_TAG=stable/2026.1
+ARG REPO_URL=https://gerrit.opnfv.org/gerrit/functest-kubernetes
 
 COPY Try-a-quick-fix-vs-asynchronuous-issues.patch /tmp/Try-a-quick-fix-vs-asynchronuous-issues.patch
 COPY Switch-to-threading.Thread-for-Rally-tasks.patch /tmp/Switch-to-threading.Thread-for-Rally-tasks.patch
@@ -22,7 +23,7 @@ RUN apk -U upgrade && \
         apk add --no-cache py3-pynacl ;; esac && \
     git init /src/functest-kubernetes && \
     (cd /src/functest-kubernetes && \
-        git fetch --tags https://gerrit.opnfv.org/gerrit/functest-kubernetes $BRANCH && \
+        git fetch --tags ${REPO_URL} $BRANCH && \
         git checkout FETCH_HEAD) && \
     pip3 install --break-system-packages --use-deprecated=legacy-resolver --no-cache-dir --src /src \
         -c/src/functest-kubernetes/upper-constraints.txt \
