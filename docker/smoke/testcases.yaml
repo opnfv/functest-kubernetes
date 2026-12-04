@@ -273,9 +273,15 @@ tiers:
               # only launches ginkgo/e2e.test and does not own the
               # namespaces created by the individual specs. Remove this
               # skip when the CI provides SSH-reachable nodes.
+              # Skip the FileKeyRef EnvFiles feature-gate specs: their
+              # expectations changed in v1.38. The v1.37 kubelet rejects
+              # empty values and optional missing keys/files, whereas the
+              # v1.38 e2e binaries expect them to be accepted. Remove
+              # this skip once the CI runs a v1.38 cluster.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
                 \\[Serial\\]|\\[Conformance\\]|\
                 \\[HostCleanup\\]|\
+                \\[FeatureGate:EnvFiles\\]|\
                 \\[Feature:DynamicResourceAllocation\\]|\
                 \\[Feature:ExperimentalResourceUsageTracking\\]|\
                 \\[Feature:RelaxedEnvironmentVariableValidation\\]|\
