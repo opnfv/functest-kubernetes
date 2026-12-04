@@ -5,7 +5,7 @@ FROM alpine:3.24
 
 
 ARG BRANCH=stable/v1.35
-ARG OPENSTACK_TAG=stable/2025.1
+ARG OPENSTACK_TAG=2025.1-eom
 ARG REPO_URL=https://gerrit.opnfv.org/gerrit/functest-kubernetes
 
 COPY Try-a-quick-fix-vs-asynchronuous-issues.patch /tmp/Try-a-quick-fix-vs-asynchronuous-issues.patch
