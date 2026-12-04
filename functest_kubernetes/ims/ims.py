@@ -179,13 +179,33 @@ class Vims(testcase.TestCase):  # pylint: disable=too-many-instance-attributes
             self.__logger.exception("Cannot deploy and test vIms")
         self.stop_time = time.time()
 
-    def clean(self):
+    def _force_delete_pods(self):
+        """Delete the vIMS pods without termination grace period
+
+        The Clearwater pods may have a long termination grace period and a
+        preStop hook. Deleting the namespace alone returns before the pods
+        are gone, and the next test case may then wait for them when
+        draining a node. Forcing the deletion removes them from the API
+        immediately.
+        """
+        if not self.namespace:
+            return
         try:
-            api_response = self.corev1.delete_namespaced_pod(
-                name=self.test_container_name, namespace=self.namespace)
-            self.__logger.debug("delete_namespaced_pod: %s", api_response)
+            pods = self.corev1.list_namespaced_pod(self.namespace)
         except client.rest.ApiException:
-            pass
+            return
+        for pod in pods.items:
+            try:
+                api_response = self.corev1.delete_namespaced_pod(
+                    name=pod.metadata.name, namespace=self.namespace,
+                    grace_period_seconds=0)
+                self.__logger.debug(
+                    "delete_namespaced_pod (no grace): %s", api_response)
+            except client.rest.ApiException:
+                pass
+
+    def clean(self):
+        self._force_delete_pods()
         try:
             api_response = self.corev1.delete_namespaced_config_map(
                 name=self.metadata_name, namespace=self.namespace)
@@ -290,7 +310,10 @@ class HelmVims(Vims):
         self.__logger.debug(output.decode("utf-8"))
 
     def clean(self):
-        cmd = ["helm", "uninstall", "clearwater", "-n", self.namespace]
-        output = subprocess.check_output(cmd, stderr=subprocess.STDOUT)
-        self.__logger.debug(output.decode("utf-8"))
+        try:
+            cmd = ["helm", "uninstall", "clearwater", "-n", self.namespace]
+            output = subprocess.check_output(cmd, stderr=subprocess.STDOUT)
+            self.__logger.debug(output.decode("utf-8"))
+        except subprocess.CalledProcessError:
+            self.__logger.exception("Cannot uninstall the Helm release")
         super().clean()
