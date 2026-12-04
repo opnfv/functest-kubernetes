@@ -264,8 +264,18 @@ tiers:
               # and readiness probes run on it before its startup probe
               # succeeds, and the spec fails.
               # Remove this skip once the CI runs an image with the fix.
+              # Skip the HostCleanup NFS specs: they require SSH-reachable
+              # worker nodes (NodeExternalIP), which kind/local does not
+              # provide. They create a kubelet-* namespace and a
+              # pod-nfs-vol-* pod, then skip after 10 minutes without
+              # deleting them, and that pod later breaks CNTi node_drain.
+              # The e2e driver cannot clean these generically because it
+              # only launches ginkgo/e2e.test and does not own the
+              # namespaces created by the individual specs. Remove this
+              # skip when the CI provides SSH-reachable nodes.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
                 \\[Serial\\]|\\[Conformance\\]|\
+                \\[HostCleanup\\]|\
                 \\[Feature:DynamicResourceAllocation\\]|\
                 \\[Feature:ExperimentalResourceUsageTracking\\]|\
                 \\[Feature:RelaxedEnvironmentVariableValidation\\]|\
