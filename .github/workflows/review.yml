@@ -2,7 +2,7 @@ name: Review
 
 on:
   push:
-    branches: ['**']
+    branches-ignore: [master, 'stable/**']
   pull_request:
     branches: [master, 'stable/**']
   issue_comment:
