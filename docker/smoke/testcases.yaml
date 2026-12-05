@@ -31,7 +31,9 @@ tiers:
             nodes: 10
             ginkgo:
               focus: \[Conformance\]
-              skip: \[Serial\]|\[Disruptive\]|NoExecuteTaintManager
+              # Skip specs that depend on feature gates disabled by default.
+              skip: "\\[Serial\\]|\\[Disruptive\\]|NoExecuteTaintManager|\
+                \\[Feature:OffByDefault\\]"
       - case_name: sig_api_machinery
         project_name: functest
         criteria: 100
@@ -52,6 +54,7 @@ tiers:
               # v1.38.0-alpha.2 e2e binaries. Skip its specs until the
               # SUT runs v1.38 or the gate is enabled.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
+                \\[Feature:OffByDefault\\]|\
                 \\[Serial\\]|\\[Conformance\\]|\
                 \\[Feature:CoordinatedLeaderElection\\]|\
                 \\[Feature:CrossNamespacePodAffinity\\]|\
@@ -80,6 +83,7 @@ tiers:
               focus: \[sig-api-machinery\].*\[Serial\]
               # Keep the serial filter aligned with sig_api_machinery.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
+                \\[Feature:OffByDefault\\]|\
                 \\[Conformance\\]|\
                 \\[Feature:CoordinatedLeaderElection\\]|\
                 \\[Feature:CrossNamespacePodAffinity]|\
@@ -115,6 +119,7 @@ tiers:
               # SUT, while the v1.38.0-alpha.2 e2e binaries run their
               # specs.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
+                \\[Feature:OffByDefault\\]|\
                 \\[Serial\\]|\\[Conformance\\]|\
                 \\[Feature:DaemonSetUpdateSurge\\]|\
                 \\[Feature:IndexedJob\\]|\
@@ -141,6 +146,7 @@ tiers:
               focus: \[sig-apps].*\[Serial\]
               # Keep the serial filter aligned with sig_apps.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
+                \\[Feature:OffByDefault\\]|\
                 \\[Conformance\\]|\
                 \\[Feature:DaemonSetUpdateSurge\\]|\
                 \\[Feature:IndexedJob\\]|\
@@ -171,6 +177,7 @@ tiers:
               # v1.38.0-alpha.2 e2e binaries. Skip its specs until the SUT
               # runs v1.38 or the gate is enabled.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
+                \\[Feature:OffByDefault\\]|\
                 \\[Serial\\]|\\[Conformance\\]|\
                 \\[Feature:ClusterTrustBundle\\]|\
                 \\[Feature:PodSecurityPolicy\\]|\
@@ -193,6 +200,7 @@ tiers:
             ginkgo:
               focus: \[sig-instrumentation\]
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
+                \\[Feature:OffByDefault\\]|\
                 \\[Serial\\]|\\[Conformance\\]|\\[Feature:Elasticsearch\\]|\
                 \\[Feature:StackdriverAcceleratorMonitoring\\]|\
                 \\[Feature:StackdriverCustomMetrics\\]|\
@@ -225,6 +233,7 @@ tiers:
               # receiving traffic and the spec fails after 60s.
               # Remove this skip once the CI runs an image with the fix.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
+                \\[Feature:OffByDefault\\]|\
                 \\[Serial\\]|\\[Conformance\\]|\
                 \\[Feature:Example\\]|\
                 \\[Feature:Ingress\\]|\
@@ -292,6 +301,7 @@ tiers:
               # The v1.37.0 SUT does not enable them, while the
               # v1.38.0-alpha.2 e2e binaries run their specs.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
+                \\[Feature:OffByDefault\\]|\
                 \\[Serial\\]|\\[Conformance\\]|\
                 \\[HostCleanup\\]|\
                 \\[FeatureGate:EnvFiles\\]|\
@@ -336,6 +346,7 @@ tiers:
             ginkgo:
               focus: \[sig-scheduling\].*\[Serial\]
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
+                \\[Feature:OffByDefault\\]|\
                 \\[Conformance\\]|\
                 \\[Feature:GPUDevicePlugin\\]|\
                 \\[Feature:Recreate\\]|\
@@ -371,6 +382,7 @@ tiers:
               # v1.38.0-alpha.2 e2e binaries. The v1.37 apiserver drops the
               # user/defaultUser fields, so skip the related specs too.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
+                \\[Feature:OffByDefault\\]|\
                 \\[Conformance\\]|\\[Driver:.+\\]|\
                 \\[Feature:CSIVolumeHealth\\]|\
                 \\[Feature:ExpandInUsePersistentVolumes\\]|\
@@ -410,6 +422,7 @@ tiers:
               # Keep the serial filter aligned with sig_storage, including the
               # AtomicWriteVolumeUserFields specs disabled in v1.37.0.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
+                \\[Feature:OffByDefault\\]|\
                 \\[Conformance\\]|\\[Driver:.+\\]|\
                 \\[Feature:CSIVolumeHealth\\]|\
                 \\[Feature:ExpandInUsePersistentVolumes\\]|\
