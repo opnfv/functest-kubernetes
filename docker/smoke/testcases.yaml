@@ -110,6 +110,10 @@ tiers:
               # in v1.37.0, but Beta and enabled by default in the
               # v1.38.0-alpha.2 e2e binaries. Skip its specs until the SUT
               # runs v1.38 or the gate is enabled.
+              # GenericWorkload (Beta, off by default) and
+              # WorkloadWithJob (Alpha) are not enabled by the v1.37.0
+              # SUT, while the v1.38.0-alpha.2 e2e binaries run their
+              # specs.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
                 \\[Serial\\]|\\[Conformance\\]|\
                 \\[Feature:DaemonSetUpdateSurge\\]|\
@@ -118,7 +122,9 @@ tiers:
                 \\[Feature:StatefulSetAutoDeletePVC\\]|\
                 \\[Feature:StatefulUpgrade\\]|\
                 \\[Feature:SuspendJob\\]|\
-                \\[FeatureGate:StatefulSetRecreateStrategy\\]"
+                \\[FeatureGate:StatefulSetRecreateStrategy\\]|\
+                \\[FeatureGate:GenericWorkload\\]|\
+                \\[FeatureGate:WorkloadWithJob\\]"
       - case_name: sig_apps_serial
         project_name: functest
         criteria: 100
@@ -141,7 +147,9 @@ tiers:
                 \\[Feature:StatefulSet\\]|\
                 \\[Feature:StatefulUpgrade\\]|\
                 \\[Feature:SuspendJob\\]|\
-                \\[FeatureGate:StatefulSetRecreateStrategy\\]"
+                \\[FeatureGate:StatefulSetRecreateStrategy\\]|\
+                \\[FeatureGate:GenericWorkload\\]|\
+                \\[FeatureGate:WorkloadWithJob\\]"
       - case_name: sig_auth
         project_name: functest
         criteria: 100
@@ -278,6 +286,11 @@ tiers:
               # empty values and optional missing keys/files, whereas the
               # v1.38 e2e binaries expect them to be accepted. Remove
               # this skip once the CI runs a v1.38 cluster.
+              # InPlacePodVerticalScalingMemoryBackedVolumes,
+              # DRAListTypeAttributes, H2CContainerProbe and
+              # GRPCContainerProbeTLS are Alpha and disabled by default.
+              # The v1.37.0 SUT does not enable them, while the
+              # v1.38.0-alpha.2 e2e binaries run their specs.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
                 \\[Serial\\]|\\[Conformance\\]|\
                 \\[HostCleanup\\]|\
@@ -300,7 +313,11 @@ tiers:
                 \\[Feature:UserNamespacesSupport\\]|\
                 \\[Feature:UserNamespacesStatelessPodsSupport\\]|\
                 \\[FeatureGate:DRADeviceTaints\\]|\
+                \\[FeatureGate:DRAListTypeAttributes\\]|\
+                \\[FeatureGate:GRPCContainerProbeTLS\\]|\
+                \\[FeatureGate:H2CContainerProbe\\]|\
                 \\[FeatureGate:InPlacePodVerticalScaling\\]|\
+                \\[FeatureGate:InPlacePodVerticalScalingMemoryBackedVolumes\\]|\
                 \\[NodeFeature:DownwardAPIHugePages\\]|\
                 \\[NodeFeature:RuntimeHandler\\]|\
                 should.not.run.liveness.or.readiness.probes.before.startup.probe.succeeds.after.container.restart"
