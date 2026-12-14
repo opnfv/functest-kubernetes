@@ -381,6 +381,11 @@ tiers:
               # in v1.37.0, but Beta and enabled by default in the
               # v1.38.0-alpha.2 e2e binaries. The v1.37 apiserver drops the
               # user/defaultUser fields, so skip the related specs too.
+              # EmptyDirVolumeMode is Alpha and disabled by default in
+              # v1.37.0, while the e2e binaries downloaded from
+              # dl.k8s.io/release/latest.txt run its specs. The v1.37
+              # kubelet ignores the requested emptyDir mode and keeps 0777,
+              # so the specs fail. Skip them until the SUT enables the gate.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
                 \\[Feature:OffByDefault\\]|\
                 \\[Conformance\\]|\\[Driver:.+\\]|\
@@ -398,6 +403,7 @@ tiers:
                 \\[Feature:Windows\\]|\
                 \\[FeatureGate:AtomicWriteVolumeUserFields\\]|\
                 \\[FeatureGate:CSIVolumeHealth\\]|\
+                \\[FeatureGate:EmptyDirVolumeMode\\]|\
                 \\[FeatureGate:MutableCSINodeAllocatableCount\\]|\
                 \\[FeatureGate:VolumeAttributesClass\\]|\
                 \\[NodeFeature:EphemeralStorage\\]|\
@@ -420,7 +426,8 @@ tiers:
             ginkgo:
               focus: \[sig-storage\].*\[Serial\]
               # Keep the serial filter aligned with sig_storage, including the
-              # AtomicWriteVolumeUserFields specs disabled in v1.37.0.
+              # AtomicWriteVolumeUserFields and EmptyDirVolumeMode specs
+              # disabled in v1.37.0.
               skip: "\\[Disruptive\\]|\\[Flaky\\]|\\[Alpha\\]|\
                 \\[Feature:OffByDefault\\]|\
                 \\[Conformance\\]|\\[Driver:.+\\]|\
@@ -438,6 +445,7 @@ tiers:
                 \\[Feature:Windows\\]|\
                 \\[FeatureGate:AtomicWriteVolumeUserFields\\]|\
                 \\[FeatureGate:CSIVolumeHealth\\]|\
+                \\[FeatureGate:EmptyDirVolumeMode\\]|\
                 \\[FeatureGate:MutableCSINodeAllocatableCount\\]|\
                 \\[FeatureGate:VolumeAttributesClass\\]|\
                 \\[NodeFeature:EphemeralStorage\\]|\
